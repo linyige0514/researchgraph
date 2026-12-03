@@ -1,0 +1,47 @@
+# ResearchGraph corpus configuration (versioned; every run copies this into its manifest).
+schema_version: "1.0"
+
+corpus:
+  # Reviewed OpenAlex AI/ML topic IDs. Generate candidates with:
+  #   python -m etl.cli list-topics --subfield 1702
+  # then review with the team and paste the accepted IDs here.
+  topic_ids: []
+  from_date: "2021-01-01"
+  to_date: "2025-12-31"
+  core_work_limit: 3000
+  # Selection: equal quota per publication year so trend charts are not skewed,
+  # most-cited first within a year, ties broken by OpenAlex ID.
+  per_year_quota: true
+  order_within_year: "cited_by_count:desc"
+  # Extra works fetched per year beyond the quota so ties at the cut are resolved locally.
+  fetch_buffer_per_year: 50
+  work_types: ["article", "preprint", "review"]   # empty list = all types
+
+openalex:
+  base_url: "https://api.openalex.org"
+  per_page: 200
+  max_retries: 6
+  backoff_base_seconds: 1.5
+  timeout_seconds: 30
+  polite_delay_seconds: 0.12
+  # Enrich external reference stubs with title/year/doi (costs ~1 request per 50 stubs).
+  enrich_stubs: false
+
+embedding:
+  enabled: true
+  model: "text-embedding-3-small"
+  dimension: 1536
+  batch_size: 100
+
+arango:
+  graph_name: "research_graph"
+  load_batch_size: 1000
+  # Vector index parameters are owned by Member 2 (document model); confirm before enabling.
+  vector_index:
+    enabled: false
+    metric: "cosine"
+    n_lists: 50          # must be <= number of embedded papers; ~sqrt(N) is a common start
+    default_n_probe: 10
+
+paths:
+  data_dir: "data"

@@ -1,0 +1,12 @@
+# Shared
+python-dotenv>=1.0
+PyYAML>=6.0
+python-arango>=8.1
+# ETL
+requests>=2.31
+openai>=1.40
+# App / agent
+streamlit>=1.38
+langchain>=0.3
+langchain-openai>=0.2
+pandas>=2.0

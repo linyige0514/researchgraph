@@ -1,0 +1,16 @@
+# secrets
+.env
+# ETL outputs, raw API responses, embedding cache, backups
+data/
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+# Office lock files
+~$*

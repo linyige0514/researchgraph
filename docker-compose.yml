@@ -1,0 +1,13 @@
+# Same local ArangoDB for everyone:  docker compose up -d
+services:
+  arangodb:
+    image: arangodb/arangodb:3.12
+    command: ["arangod", "--experimental-vector-index"]
+    environment:
+      ARANGO_ROOT_PASSWORD: ${ARANGO_ETL_PASSWORD}
+    ports:
+      - "8529:8529"
+    volumes:
+      - arangodb_data:/var/lib/arangodb3
+volumes:
+  arangodb_data:

@@ -1,0 +1,68 @@
+[
+  {
+    "id": "https://openalex.org/W100",
+    "doi": "https://doi.org/10.1/abc",
+    "title": "Graph  Neural Networks for Citation Analysis",
+    "publication_year": 2021,
+    "publication_date": "2021-03-01",
+    "type": "article",
+    "cited_by_count": 50,
+    "updated_date": "2026-10-01T00:00:00",
+    "abstract_inverted_index": {"We": [0], "study": [1], "graphs": [2], "and": [3], "citations": [4]},
+    "authorships": [
+      {"author_position": "first", "is_corresponding": true,
+       "author": {"id": "https://openalex.org/A1", "display_name": "Ada Lovelace", "orcid": null},
+       "institutions": [{"id": "https://openalex.org/I10", "display_name": "Northeastern University", "country_code": "US", "type": "education"}]},
+      {"author_position": "last", "is_corresponding": false,
+       "author": {"id": "https://openalex.org/A2", "display_name": "Alan Turing", "orcid": "https://orcid.org/0000-0001"},
+       "institutions": [{"id": "https://openalex.org/I10", "display_name": "Northeastern University", "country_code": "US", "type": "education"}]},
+      {"author_position": "last", "is_corresponding": false,
+       "author": {"id": "https://openalex.org/A2", "display_name": "Alan Turing"},
+       "institutions": []}
+    ],
+    "referenced_works": ["https://openalex.org/W200", "https://openalex.org/W999", "https://openalex.org/W100", "not-an-id"],
+    "topics": [{"id": "https://openalex.org/T1", "display_name": "Graph Learning", "score": 0.98,
+                "subfield": {"id": "https://openalex.org/subfields/1702"},
+                "field": {"id": "https://openalex.org/fields/17"},
+                "domain": {"id": "https://openalex.org/domains/3"}}],
+    "primary_location": {"source": {"id": "https://openalex.org/S5", "display_name": "NeurIPS", "type": "conference", "issn_l": null}}
+  },
+  {
+    "id": "https://openalex.org/W200",
+    "doi": null,
+    "title": "Transformers Revisited",
+    "publication_year": 2021,
+    "publication_date": "2021-06-01",
+    "type": "article",
+    "cited_by_count": 50,
+    "updated_date": "2026-09-01T00:00:00",
+    "abstract_inverted_index": null,
+    "authorships": [
+      {"author_position": "first", "is_corresponding": null,
+       "author": {"id": "https://openalex.org/A1", "display_name": "A. Lovelace"},
+       "institutions": [{"id": "https://openalex.org/I20", "display_name": "MIT", "country_code": "US", "type": "education"}]},
+      {"author_position": "last", "author": {"id": null, "display_name": "Unknown"}, "institutions": []}
+    ],
+    "referenced_works": [],
+    "topics": [{"id": "https://openalex.org/T1", "display_name": "Graph Learning", "score": 0.7}],
+    "primary_location": {"source": null}
+  },
+  {
+    "id": "https://openalex.org/W300",
+    "title": "Low citation 2021 paper",
+    "publication_year": 2021, "publication_date": "2021-12-01", "type": "article",
+    "cited_by_count": 1, "authorships": [], "referenced_works": [], "topics": [],
+    "primary_location": null
+  },
+  {
+    "id": "https://openalex.org/W400",
+    "title": "Diffusion Models Survey",
+    "publication_year": 2022, "publication_date": "2022-02-02", "type": "review",
+    "cited_by_count": 80,
+    "abstract_inverted_index": {"A": [0], "survey": [1]},
+    "authorships": [{"author_position": "first", "author": {"id": "https://openalex.org/A2", "display_name": "Alan Turing"},
+                     "institutions": [{"id": "https://openalex.org/I10"}]}],
+    "referenced_works": ["https://openalex.org/W100", "https://openalex.org/W999"],
+    "topics": [], "primary_location": {"source": {"id": "https://openalex.org/S5"}}
+  }
+]
