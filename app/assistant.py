@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 from graph.tools import ToolBudget
 
 from app.links import sources_markdown, strip_ungrounded_urls
-from app.tools import langchain_tools
+from app.tools import langchain_tools, payload_is_empty
 
 MISSING_KEY_MESSAGE = (
     "The research assistant needs an OpenAI API key. Set OPENAI_API_KEY in .env "
@@ -25,7 +26,7 @@ SYSTEM_PROMPT = """You are the ResearchGraph research assistant. You answer only
 Rules:
 - Call a tool before you state a paper, author, year, count, DOI, or citation. At most 5 tool calls.
 - Use only facts that appear in tool JSON. Do not add papers, people, or links from general knowledge.
-- If a tool returns no rows, or ok is false, say what is missing. Do not fill the gap.
+- If a tool returns no rows, null, or an error, say that no matching records were found in the database. Do not invent a paper, author, institution, year, title, DOI, or OpenAlex id.
 - When a paper object has doi or openalex_id, include that URL.
 - If a tool result has notice "MOCK DATA", start your reply with MOCK DATA. Those rows are the sample corpus, not the live database.
 - A cosine score is a similarity value, not a confidence percentage.
@@ -36,6 +37,13 @@ REFUSAL = (
     "No database records were retrieved for that question, so I cannot answer it from ResearchGraph. "
     "Ask about a title, a paper id such as W100, or an author id such as A1."
 )
+
+EMPTY_DATABASE = "No matching records were found in the database."
+
+_OPENALEX_ID_RE = re.compile(r"\b[WAITS]\d+\b")
+_YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
+# Two or more consecutive capitalized words: titles and personal names.
+_PHRASE_RE = re.compile(r"\b(?:[A-Z][A-Za-z0-9'’-]*|\d)(?:\s+(?:[A-Z][A-Za-z0-9'’-]*)){1,}\b")
 
 
 def llm_configured() -> bool:
@@ -95,6 +103,31 @@ def final_text(messages) -> str:
     return ""
 
 
+def _has_records(evidence: list[dict]) -> bool:
+    return any(row.get("ok") and not payload_is_empty(row.get("data")) for row in evidence)
+
+
+def _squash(value: str) -> str:
+    return re.sub(r"\s+", " ", value).lower()
+
+
+def block_ungrounded_claims(text: str, evidence: list) -> str:
+    """Remove titles, names, years, and OpenAlex ids the tool JSON does not contain."""
+    raw = json.dumps(evidence, default=str)
+    blob = _squash(raw)
+    allowed_ids = set(_OPENALEX_ID_RE.findall(raw))
+    allowed_years = set(_YEAR_RE.findall(raw))
+
+    def phrase(match: re.Match) -> str:
+        token = match.group(0)
+        return token if _squash(token) in blob else ""
+
+    cleaned = _PHRASE_RE.sub(phrase, text or "")
+    cleaned = _OPENALEX_ID_RE.sub(lambda m: m.group(0) if m.group(0) in allowed_ids else "", cleaned)
+    cleaned = _YEAR_RE.sub(lambda m: m.group(0) if m.group(0) in allowed_years else "", cleaned)
+    return cleaned
+
+
 def guard_answer(model_text: str, evidence: list[dict]) -> str:
     """Refuse a reply that did not come back with tool results."""
     called = [row for row in evidence if row.get("tool")]
@@ -107,12 +140,25 @@ def guard_answer(model_text: str, evidence: list[dict]) -> str:
 
 
 def compose_answer(model_text: str, evidence: list[dict]) -> str:
-    text = strip_ungrounded_urls(guard_answer(model_text, evidence), evidence)
+    called = [row for row in evidence if row.get("tool")]
+    if not called:
+        text = REFUSAL
+    elif not _has_records(evidence):
+        if any(row.get("ok") for row in called):
+            text = EMPTY_DATABASE
+        else:
+            lines = [f"- {row.get('tool')}: {row.get('error')}" for row in called]
+            text = "The database tools failed, so there is no grounded answer.\n" + "\n".join(lines)
+    else:
+        text = block_ungrounded_claims(
+            strip_ungrounded_urls(guard_answer(model_text, evidence), evidence),
+            evidence,
+        )
+        sources = sources_markdown(evidence)
+        if sources:
+            text = text.rstrip() + "\n\n### Records retrieved\n" + sources
     if any(row.get("notice") == "MOCK DATA" for row in evidence) and "MOCK DATA" not in text:
         text = "MOCK DATA\n\n" + text
-    sources = sources_markdown(evidence)
-    if sources:
-        text = text.rstrip() + "\n\n### Records retrieved\n" + sources
     return text
 
 

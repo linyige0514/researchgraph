@@ -108,6 +108,76 @@ class GroundingTest(unittest.TestCase):
         self.assertIn("link removed", body)
         self.assertNotIn("10.9/invented", body)
 
+    def _answer_from_fake_model(self, model_text: str, evidence: list[dict]) -> str:
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "test-key-not-used"}):
+            with mock.patch.object(assistant, "_run_agent", return_value=(model_text, evidence)):
+                result = assistant.answer("question")
+        self.assertTrue(result["ok"])
+        return result["answer"]
+
+    def test_empty_tools_drop_a_fabricated_answer(self):
+        evidence = [{
+            "ok": True, "tool": "search_papers", "source": "live", "data": [],
+            "records": "no matching records found in the database",
+        }]
+        fake = ("Quantum Entanglement of Widgets (2019) by Dr. Fake Author "
+                "https://doi.org/10.9999/fake https://openalex.org/W999999")
+        body = self._answer_from_fake_model(fake, evidence)
+        for snippet in ("Quantum", "Widgets", "2019", "Fake Author", "10.9999", "W999999"):
+            self.assertNotIn(snippet, body)
+        self.assertIn("No matching records were found in the database", body)
+
+    def test_mixed_results_keep_only_grounded_claims(self):
+        evidence = [{
+            "ok": True, "tool": "get_paper_details", "source": "live",
+            "data": {
+                "paper_id": "W100",
+                "title": "Graph  Neural Networks for Citation Analysis",
+                "publication_year": 2021,
+                "doi": "https://doi.org/10.1/abc",
+                "openalex_id": "https://openalex.org/W100",
+            },
+        }]
+        fake = ("Graph Neural Networks for Citation Analysis (2021) "
+                "https://doi.org/10.1/abc https://openalex.org/W100. "
+                "Also see Invented Paper Title by Zara Myth (2019) "
+                "https://doi.org/10.9/nope https://openalex.org/W424242.")
+        body = self._answer_from_fake_model(fake, evidence)
+        self.assertIn("2021", body)
+        self.assertIn("https://doi.org/10.1/abc", body)
+        self.assertIn("https://openalex.org/W100", body)
+        self.assertIn("W100", body)
+        for snippet in ("Invented Paper Title", "Zara Myth", "2019", "10.9/nope", "W424242"):
+            self.assertNotIn(snippet, body)
+
+    def test_nonempty_results_keep_a_cited_answer(self):
+        evidence = [{
+            "ok": True, "tool": "get_paper_details", "source": "mock", "notice": "MOCK DATA",
+            "data": {
+                "paper_id": "W100",
+                "title": "Graph  Neural Networks for Citation Analysis",
+                "publication_year": 2021,
+                "doi": "https://doi.org/10.1/abc",
+                "openalex_id": "https://openalex.org/W100",
+            },
+        }]
+        fake = ("Graph Neural Networks for Citation Analysis was published in 2021. "
+                "DOI https://doi.org/10.1/abc. OpenAlex https://openalex.org/W100.")
+        body = self._answer_from_fake_model(fake, evidence)
+        self.assertIn("MOCK DATA", body)
+        self.assertIn("2021", body)
+        self.assertIn("https://doi.org/10.1/abc", body)
+        self.assertIn("https://openalex.org/W100", body)
+        self.assertIn("Citation Analysis", body)
+
+    def test_empty_tool_payload_is_labeled(self):
+        with mock.patch.dict(os.environ, {"RESEARCHGRAPH_DATA_SOURCE": "mock"}):
+            result = tools.call_tool("search_papers", {"keyword": "zzzz-not-a-title"})
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["data"], [])
+        self.assertEqual(result["records"], "no matching records found in the database")
+        self.assertEqual(result["notice"], "MOCK DATA")
+
     def test_answer_uses_tool_messages_from_the_agent(self):
         evidence_row = {
             "ok": True, "tool": "get_publication_trends", "source": "mock", "notice": "MOCK DATA",

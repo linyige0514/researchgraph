@@ -30,6 +30,24 @@ ADAPTERS = {
 }
 
 
+def payload_is_empty(data) -> bool:
+    """True when a tool payload has no paper, person, institution, or count to cite."""
+    if data is None:
+        return True
+    if isinstance(data, list):
+        return len(data) == 0
+    if isinstance(data, dict):
+        if not data:
+            return True
+        if "nodes" in data or "edges" in data:
+            return not data.get("nodes") and not data.get("edges")
+        if "collaborators" in data:
+            return not data.get("author") and not data.get("collaborators")
+        identity = ("paper_id", "title", "author_id", "institution_id", "display_name", "year", "count")
+        return not any(data.get(key) not in (None, "", [], {}) for key in identity)
+    return False
+
+
 def call_tool(name: str, args: dict | None = None, budget: ToolBudget | None = None) -> dict:
     """Run one approved tool. Never raises. Mock results include notice MOCK DATA."""
     spec = TOOLS.get(name)
@@ -54,6 +72,8 @@ def call_tool(name: str, args: dict | None = None, budget: ToolBudget | None = N
         payload["notice"] = MOCK_NOTICE
         if result.error:
             payload["mock_reason"] = result.error
+    if payload_is_empty(result.data):
+        payload["records"] = "no matching records found in the database"
     return payload
 
 
