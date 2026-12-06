@@ -78,7 +78,7 @@ python -m unittest discover -s tests -t . -v
 python -m pytest tests/test_app_*.py -q
 ```
 
-The app tests do not need ArangoDB or an API key. GitHub Actions installs `requirements.txt` and runs the unittest command.
+The app tests do not need ArangoDB or an API key. After the navigation and empty-result fixes, `python -m unittest discover -s tests -t . -v` is 90 tests and `python -m pytest tests/test_app_*.py -q` is 57 tests. GitHub Actions installs `requirements.txt` and runs the unittest command.
 
 ## Switching sample data and ArangoDB
 
@@ -135,6 +135,14 @@ The agent calls only `search_papers`, `semantic_search_papers`, `get_paper_detai
 - DOI and OpenAlex URLs are copied from tool JSON into **Records retrieved**. Other URLs are removed.
 - Results from the sample corpus start with MOCK DATA.
 - If `OPENAI_API_KEY` is unset, chat shows that message and does not call a model.
+- If every tool call in a turn returns no rows, null, or an empty graph, the reply is the fixed sentence "No matching records were found in the database." The model's text is discarded. `app/tools.py` also sets `records` to that fact on an empty payload.
+- After a non-empty turn, titles, personal names, four-digit years, DOIs, and OpenAlex ids that are not in that turn's tool JSON are removed. A system-prompt rule says the same thing.
+
+## Review fixes
+
+**Navigation.** "Open paper details" and "Open coauthor network" used to assign `nav`, `paper_id`, or `coauthor_id` after those widgets existed, which raises `StreamlitAPIException`. The buttons now only set pending keys (`app/navigation.py`). `apply_pending_navigation` copies them onto the widget keys at the start of the next run, before the sidebar radio and the id inputs. AppTest clicks each button, goes back, and clicks again: `test_open_paper_details_navigates_without_session_error` and `test_open_coauthor_network_navigates_without_session_error`.
+
+**Empty assistant results.** A fake model that invents a paper, author, year, DOI, and OpenAlex id is ignored when every tool returned `data: []`. Mixed evidence keeps only strings that appear in the tool JSON. Non-empty evidence still cites the real DOI, year, and OpenAlex URL. Tests: `test_empty_tools_drop_a_fabricated_answer`, `test_mixed_results_keep_only_grounded_claims`, `test_nonempty_results_keep_a_cited_answer`, `test_empty_tool_payload_is_labeled`.
 
 ```python
 from app.tools import call_tool
