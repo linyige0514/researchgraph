@@ -1,4 +1,4 @@
-"""Embed: title + abstract -> text-embedding-3-small vectors, reused when text/model unchanged."""
+"""Embed: title + abstract -> vectors (local sentence-transformers or OpenAI), reused when text/model unchanged."""
 from __future__ import annotations
 
 import logging
@@ -9,7 +9,7 @@ from typing import Callable
 from .common import append_jsonl, data_dir, read_jsonl, run_dir, utc_now, write_json, write_jsonl
 
 log = logging.getLogger(__name__)
-MAX_CHARS = 24000  # well under the model's 8,191-token input limit
+MAX_CHARS = 24000  # local models truncate to their own limit; OpenAI allows 8,191 tokens
 
 Embedder = Callable[[list[str]], list[list[float]]]
 
@@ -21,8 +21,7 @@ def openai_embedder(model: str, dimension: int | None = None) -> Embedder:
     def embed(texts: list[str]) -> list[list[float]]:
         for attempt in range(6):
             try:
-                kwargs = {"model": model, "input": texts}
-                resp = client.embeddings.create(**kwargs)
+                resp = client.embeddings.create(model=model, input=texts)
                 return [d.embedding for d in sorted(resp.data, key=lambda d: d.index)]
             except Exception as e:  # rate limits / transient errors
                 wait = 2 ** attempt
@@ -32,6 +31,31 @@ def openai_embedder(model: str, dimension: int | None = None) -> Embedder:
     return embed
 
 
+def local_embedder(model: str) -> Embedder:
+    """Free, offline sentence-transformers model (downloaded once from Hugging Face).
+    Vectors are L2-normalized, so cosine similarity works directly."""
+    try:
+        from sentence_transformers import SentenceTransformer
+    except ImportError as e:
+        raise SystemExit("sentence-transformers is not installed: pip install sentence-transformers") from e
+    st = SentenceTransformer(model)
+
+    def embed(texts: list[str]) -> list[list[float]]:
+        vecs = st.encode(texts, batch_size=len(texts), normalize_embeddings=True,
+                         show_progress_bar=False)
+        return [[float(x) for x in v] for v in vecs]
+    return embed
+
+
+def make_embedder(ec: dict) -> Embedder:
+    provider = ec.get("provider", "openai")
+    if provider == "local":
+        return local_embedder(ec["model"])
+    if provider == "openai":
+        return openai_embedder(ec["model"])
+    raise SystemExit(f"Unknown embedding.provider {provider!r}; use 'local' or 'openai'")
+
+
 def run_embed(cfg: dict, run_id: str, embedder: Embedder | None = None) -> dict:
     ec = cfg["embedding"]
     rdir = run_dir(cfg, run_id)
@@ -39,7 +63,7 @@ def run_embed(cfg: dict, run_id: str, embedder: Embedder | None = None) -> dict:
         log.info("Embedding disabled in config; skipping")
         return {"skipped": True}
     model, dim, bs = ec["model"], int(ec["dimension"]), int(ec.get("batch_size", 100))
-    embedder = embedder or openai_embedder(model)
+    embedder = embedder or make_embedder(ec)
 
     valid_core = {d["_key"] for d in read_jsonl(rdir / "validated" / "papers.jsonl")
                   if not d["is_external"]}

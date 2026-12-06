@@ -1,0 +1,23 @@
+{
+  "run_id": "run_20261206T222951Z",
+  "input_works": 100,
+  "output_counts": {
+    "papers": 8186,
+    "authors": 5573,
+    "institutions": 118,
+    "topics": 44,
+    "sources": 29,
+    "WROTE": 7242,
+    "CITES": 12614,
+    "AFFILIATED_WITH": 986,
+    "HAS_TOPIC": 300,
+    "PUBLISHED_IN": 100
+  },
+  "core_papers": 100,
+  "stub_papers": 8086,
+  "core_with_abstract": 94,
+  "core_embeddable": 100,
+  "quarantine": {
+    "authorship_missing_or_invalid_author_id": 108
+  }
+}
