@@ -1,0 +1,28 @@
+{
+  "dangling_WROTE": 0,
+  "dangling_CITES": 0,
+  "dangling_AFFILIATED_WITH": 0,
+  "dangling_HAS_TOPIC": 0,
+  "dangling_PUBLISHED_IN": 0,
+  "papers_with_multiple_primary_sources": 0,
+  "self_citations": 0,
+  "stub_marked_core": 0,
+  "bad_embeddings": 0,
+  "core_counts_by_year_db": {
+    "2021": 600,
+    "2022": 600,
+    "2023": 600,
+    "2024": 600,
+    "2025": 600
+  },
+  "core_counts_by_year_manifest": {
+    "2021": 600,
+    "2022": 600,
+    "2023": 600,
+    "2024": 600,
+    "2025": 600
+  },
+  "trend_counts_match_manifest": true,
+  "passed": true,
+  "spotcheck_mismatches": 0
+}
