@@ -5,7 +5,7 @@ corpus:
   # Reviewed OpenAlex AI/ML topic IDs. Generate candidates with:
   #   python -m etl.cli list-topics --subfield 1702
   # then review with the team and paste the accepted IDs here.
-  topic_ids: []
+  topic_ids: ["T10181", "T10028", "T10320", "T10462", "T11689", "T11307", "T12026", "T11273"]
   from_date: "2021-01-01"
   to_date: "2025-12-31"
   core_work_limit: 3000
@@ -29,9 +29,10 @@ openalex:
 
 embedding:
   enabled: true
-  model: "text-embedding-3-small"
-  dimension: 1536
-  batch_size: 100
+  provider: "local"        # "local" = free sentence-transformers model; "openai" = needs OPENAI_API_KEY
+  model: "sentence-transformers/all-MiniLM-L6-v2"
+  dimension: 384
+  batch_size: 64
 
 arango:
   graph_name: "research_graph"

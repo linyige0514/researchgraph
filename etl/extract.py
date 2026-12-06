@@ -237,7 +237,7 @@ def list_topics(cfg: dict, subfields: list[str], out_path: Path,
                 "works_count": t.get("works_count"),
                 "subfield": (t.get("subfield") or {}).get("display_name"),
                 "field": (t.get("field") or {}).get("display_name"),
-                "keywords": "; ".join((t.get("keywords") or [])[:8]),
+                "keywords": "; ".join(k if isinstance(k, str) else (k.get("display_name") or "") for k in (t.get("keywords") or [])[:8]),
                 "include": "",
             })
     rows.sort(key=lambda r: -(r["works_count"] or 0))

@@ -1,0 +1,26 @@
+{
+  "run_id": "run_20261206T222951Z",
+  "started_at": "2026-12-06T22:39:15Z",
+  "upserted": {
+    "papers_core": 100,
+    "papers_stub": 8086,
+    "authors": 5573,
+    "institutions": 118,
+    "topics": 44,
+    "sources": 29,
+    "WROTE": 7242,
+    "CITES": 12614,
+    "AFFILIATED_WITH": 986,
+    "HAS_TOPIC": 300,
+    "PUBLISHED_IN": 100
+  },
+  "stale_edges_removed": {
+    "CITES": 0,
+    "HAS_TOPIC": 0,
+    "PUBLISHED_IN": 0,
+    "WROTE": 0,
+    "AFFILIATED_WITH": 0
+  },
+  "deactivated_core_papers": 0,
+  "finished_at": "2026-12-06T22:39:17Z"
+}

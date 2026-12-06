@@ -24,7 +24,7 @@ For Members 2–4. Field names and types follow the P2 design.
 | is_external | bool | true = referenced work outside core corpus |
 | is_stub | bool | true = minimal record (identity + provenance, maybe title/year if enriched) |
 | is_active | bool | true only for current core works |
-| embedding | number[1536]/null | core papers with a title or abstract |
+| embedding | number[384]/null (all-MiniLM-L6-v2) | core papers with a title or abstract |
 | embedding_model / embedding_text_hash / embedding_updated_at | string/null | |
 
 **Core-corpus filter:** `FILTER p.is_external == false AND p.is_active == true`

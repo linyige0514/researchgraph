@@ -1,0 +1,50 @@
+{
+  "run_id": "run_20261206T222951Z",
+  "documents": {
+    "papers": {
+      "input": 8186,
+      "valid": 8186
+    },
+    "authors": {
+      "input": 5573,
+      "valid": 5573
+    },
+    "institutions": {
+      "input": 118,
+      "valid": 118
+    },
+    "topics": {
+      "input": 44,
+      "valid": 44
+    },
+    "sources": {
+      "input": 29,
+      "valid": 29
+    }
+  },
+  "edges": {
+    "WROTE": {
+      "input": 7242,
+      "valid": 7242
+    },
+    "CITES": {
+      "input": 12614,
+      "valid": 12614
+    },
+    "AFFILIATED_WITH": {
+      "input": 986,
+      "valid": 986
+    },
+    "HAS_TOPIC": {
+      "input": 300,
+      "valid": 300
+    },
+    "PUBLISHED_IN": {
+      "input": 100,
+      "valid": 100
+    }
+  },
+  "quarantined": {},
+  "passed": true,
+  "core_papers_valid": 100
+}

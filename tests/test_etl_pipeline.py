@@ -46,11 +46,16 @@ def make_cfg(tmp):
     cfg["corpus"].update({"topic_ids": ["T1"], "from_date": "2021-01-01", "to_date": "2022-12-31",
                           "core_work_limit": 4, "fetch_buffer_per_year": 5})
     cfg["openalex"].update({"polite_delay_seconds": 0, "backoff_base_seconds": 0})
+    cfg["embedding"].update({"enabled": True, "provider": "local",
+                             "model": "test-model", "dimension": DIM})
     return cfg
 
 
+DIM = 8  # tests use their own small dimension, independent of config.yaml
+
+
 def fake_embedder(texts):
-    return [[float(len(t) % 7), 1.0] + [0.0] * 1534 for t in texts]
+    return [[float(len(t) % 7), 1.0] + [0.0] * (DIM - 2) for t in texts]
 
 
 class CountingEmbedder:
