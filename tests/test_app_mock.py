@@ -34,6 +34,21 @@ class SearchAndDetailsTest(unittest.TestCase):
 
 
 class EntityTest(unittest.TestCase):
+    def test_author_lookup_is_separate_from_paper_details(self):
+        """Paper details stay Member 2's shape. Authors are a second lookup."""
+        paper = mock_data.get_paper_details("W100")
+        self.assertEqual(set(paper), {
+            "paper_id", "openalex_id", "title", "publication_year", "doi", "abstract_text"})
+        self.assertNotIn("author", paper)
+        author = mock_data.get_author_details("A1")
+        self.assertEqual(author["display_name"], "Ada Lovelace")
+        self.assertEqual(author["openalex_id"], "https://openalex.org/A1")
+        # Member 2 matches the short key, not the full OpenAlex URL.
+        self.assertIsNone(mock_data.get_author_details("https://openalex.org/A1"))
+        collabs = mock_data.find_collaborators("A1")
+        self.assertEqual(collabs["author"]["author_id"], "A1")
+        self.assertEqual(collabs["collaborators"][0]["author_id"], "A2")
+
     def test_author_and_institution_profiles(self):
         author = mock_data.get_author_details("A2")
         self.assertEqual(author["display_name"], "Alan Turing")
