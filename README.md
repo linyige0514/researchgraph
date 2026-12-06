@@ -10,7 +10,7 @@ Group 6: Linyi Ge, Ruoqi Kang, Xiao Liu, Xinchen Zu.
 |---|---|---|---|
 | `etl/` | OpenAlex extraction, cleaning, embeddings, loading, refresh | Linyi (Member 1) | implemented, tests pass |
 | `queries/` | Document collections, entity queries, semantic search, vector index config | Xiao (Member 2) | function stubs |
-| `graph/` | Graph traversals and the agent's Python tools | Ruoqi (Member 3) | function stubs |
+| `graph/` | Graph traversals and the agent's Python tools (see `docs/GRAPH.md`) | Ruoqi (Member 3) | implemented, tests pass |
 | `app/` | Streamlit pages and LangChain agent | Xinchen (Member 4) | starter page |
 | `shared/db.py` | Read-only database connection used by queries, graph and app | shared | ready |
 | `docs/` | P1 plan, P2 design, P3/P4 work plan, data contract, ETL guide | shared | |
