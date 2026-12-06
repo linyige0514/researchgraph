@@ -37,7 +37,15 @@ Get data:
 - **Or restore a snapshot** Linyi shares: `arangorestore --input-directory <snapshot>`
   (snapshots are made with `python -m etl.cli backup` and are not committed to git).
 
-Check it works: `streamlit run app/streamlit_app.py`. Set `RESEARCHGRAPH_DATA_SOURCE=mock` to use the labeled sample corpus when ArangoDB is not running. The research assistant needs `OPENAI_API_KEY`; the other pages do not. See `docs/MEMBER4_HANDOFF.md`.
+Check it works (Python 3.12, venv, `pip install -r requirements.txt`, `cp .env.example .env`):
+
+```bash
+RESEARCHGRAPH_DATA_SOURCE=mock streamlit run app/streamlit_app.py
+# shared ArangoDB: set ARANGO_URL, ARANGO_DB, ARANGO_APP_USER, ARANGO_APP_PASSWORD in .env, then
+RESEARCHGRAPH_DATA_SOURCE=live streamlit run app/streamlit_app.py
+```
+
+Switching sample and live data is those environment variables only. The research assistant reads `OPENAI_API_KEY` from the environment. See `docs/MEMBER4_HANDOFF.md`.
 
 Run the tests: `python -m unittest discover -s tests -t . -v`
 
