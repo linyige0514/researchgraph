@@ -67,6 +67,17 @@ class StreamlitSmokeTest(unittest.TestCase):
         self.assertIn("OPENAI_API_KEY", _text(app))
         self.assertIn("search_papers", _text(app))
 
+    def test_network_pages_draw_images(self):
+        app = self._run()
+        app.sidebar.radio[0].set_value("Citation network").run()
+        self.assertTrue(_ok(app), msg=repr(app.exception))
+        self.assertGreaterEqual(len(app.image), 1)
+        self.assertIn("W400", _text(app))
+        app.sidebar.radio[0].set_value("Coauthor network").run()
+        self.assertTrue(_ok(app), msg=repr(app.exception))
+        self.assertGreaterEqual(len(app.image), 1)
+        self.assertIn("A2", _text(app))
+
     def test_search_page_shows_sample_paper_link(self):
         app = self._run()
         app.sidebar.radio[0].set_value("Paper search").run()

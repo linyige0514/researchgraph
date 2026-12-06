@@ -8,7 +8,7 @@ from app import data_source
 from app.assistant import MISSING_KEY_MESSAGE, answer, llm_configured
 from app.network import citation_svg, coauthor_svg
 from app.tools import TOOLS
-from app.ui import papers_table, record_fields, show_notices, show_result
+from app.ui import papers_table, record_fields, show_notices, show_result, show_svg
 
 
 def page_home() -> None:
@@ -142,6 +142,12 @@ def page_trends() -> None:
     st.bar_chart(frame, x="year", y="count", x_label="Publication year", y_label="Active core papers",
                  sort=False)
     st.dataframe(frame, hide_index=True)
+
+
+def _node_rows(nodes: list[dict]) -> list[dict]:
+    """Keep the columns that fit on a page; the payload expander still has the rest."""
+    keep = ("id", "title", "publication_year", "depth", "doi", "openalex_id", "is_stub")
+    return [{key: node.get(key) for key in keep} for node in nodes]
 
 
 def _optional_year(text: str):
@@ -302,9 +308,9 @@ def page_citations() -> None:
         return
     drawing = citation_svg(graph.get("nodes") or [], graph.get("edges") or [])
     if drawing:
-        st.html(drawing)
+        show_svg(drawing, "Citation network. Arrows point from the citing paper to the cited paper.")
     st.subheader("Nodes")
-    papers_table(graph.get("nodes") or [])
+    papers_table(_node_rows(graph.get("nodes") or []))
     st.subheader("Edges")
     edges = graph.get("edges") or []
     if edges:
@@ -349,7 +355,7 @@ def page_coauthors() -> None:
         st.markdown(f"[OpenAlex]({author['openalex_id']})")
     drawing = coauthor_svg(author, payload.get("collaborators") or [])
     if drawing:
-        st.html(drawing)
+        show_svg(drawing, "Coauthor network. Line labels are distinct shared core papers.")
     rows = payload.get("collaborators") or []
     if rows:
         st.dataframe(pd.DataFrame(rows), hide_index=True)

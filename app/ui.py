@@ -52,6 +52,13 @@ def show_notices(notices) -> None:
         st.caption(note)
 
 
+def show_svg(svg: str, alt: str) -> None:
+    """Draw an SVG through ``st.image``. ``st.html`` sanitizes ``<svg>`` away."""
+    if not svg:
+        return
+    st.image(svg, width="stretch", alt=alt)
+
+
 def papers_table(rows: list | None) -> None:
     if not rows:
         st.info("No papers matched.")
