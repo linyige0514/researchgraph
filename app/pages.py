@@ -6,6 +6,7 @@ import streamlit as st
 
 from app import data_source
 from app.assistant import MISSING_KEY_MESSAGE, answer, llm_configured
+from app.navigation import queue_coauthor_network, queue_paper_details
 from app.network import citation_svg, coauthor_svg
 from app.tools import TOOLS
 from app.ui import papers_table, record_fields, show_notices, show_result, show_svg
@@ -81,10 +82,11 @@ def page_search() -> None:
         return
     labels = [f"{row['paper_id']} — {row.get('title') or '(untitled)'}" for row in result.data]
     choice = st.selectbox("Open a paper", labels, key="search_choice")
-    if st.button("Open paper details"):
-        st.session_state["paper_id"] = choice.split(" — ", 1)[0]
-        st.session_state["nav"] = "Paper details"
-        st.rerun()
+    st.button(
+        "Open paper details",
+        on_click=queue_paper_details,
+        args=(choice.split(" — ", 1)[0],),
+    )
 
 
 def page_paper() -> None:
@@ -208,10 +210,11 @@ def _author_panel() -> None:
         st.dataframe(pd.DataFrame(rows), hide_index=True)
     else:
         st.info("No co-authors on active core papers.")
-    if st.button("Open coauthor network"):
-        st.session_state["coauthor_id"] = profile.data["author_id"]
-        st.session_state["nav"] = "Coauthor network"
-        st.rerun()
+    st.button(
+        "Open coauthor network",
+        on_click=queue_coauthor_network,
+        args=(profile.data["author_id"],),
+    )
 
 
 def _institution_panel() -> None:

@@ -16,12 +16,14 @@ if str(_ROOT) not in sys.path:
 import streamlit as st
 
 from app.data_source import preferred_source
+from app.navigation import apply_pending_navigation
 from app.pages import PAGES
 from app.ui import inject_css, render_global_banner
 
 
 def main() -> None:
     st.set_page_config(page_title="ResearchGraph", layout="wide")
+    apply_pending_navigation()
     inject_css()
     source = preferred_source()
     st.sidebar.title("ResearchGraph")

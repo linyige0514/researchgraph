@@ -78,6 +78,48 @@ class StreamlitSmokeTest(unittest.TestCase):
         self.assertGreaterEqual(len(app.image), 1)
         self.assertIn("A2", _text(app))
 
+    def _button(self, app: AppTest, label: str):
+        matches = [button for button in app.button if button.label == label]
+        self.assertEqual(len(matches), 1, msg=f"{label}: {[b.label for b in app.button]}")
+        return matches[0]
+
+    def _input(self, app: AppTest, label: str) -> str:
+        matches = [box for box in app.text_input if box.label == label]
+        self.assertEqual(len(matches), 1, msg=f"{label}: {[b.label for b in app.text_input]}")
+        return matches[0].value
+
+    def test_open_paper_details_navigates_without_session_error(self):
+        app = self._run()
+        app.sidebar.radio[0].set_value("Paper search").run()
+        self._button(app, "Open paper details").click().run()
+        self.assertTrue(_ok(app), msg=repr(app.exception))
+        self.assertEqual(app.sidebar.radio[0].value, "Paper details")
+        self.assertIn("Paper details", _text(app))
+        self.assertEqual(self._input(app, "OpenAlex paper id"), "W100")
+        self.assertIn("We study graphs and citations", _text(app))
+        app.sidebar.radio[0].set_value("Paper search").run()
+        self.assertTrue(_ok(app), msg=repr(app.exception))
+        self._button(app, "Open paper details").click().run()
+        self.assertTrue(_ok(app), msg=repr(app.exception))
+        self.assertEqual(app.sidebar.radio[0].value, "Paper details")
+        self.assertEqual(self._input(app, "OpenAlex paper id"), "W100")
+
+    def test_open_coauthor_network_navigates_without_session_error(self):
+        app = self._run()
+        app.sidebar.radio[0].set_value("Authors and institutions").run()
+        self._button(app, "Open coauthor network").click().run()
+        self.assertTrue(_ok(app), msg=repr(app.exception))
+        self.assertEqual(app.sidebar.radio[0].value, "Coauthor network")
+        self.assertIn("Coauthor network", _text(app))
+        self.assertEqual(self._input(app, "Author id"), "A1")
+        self.assertIn("A2", _text(app))
+        app.sidebar.radio[0].set_value("Authors and institutions").run()
+        self.assertTrue(_ok(app), msg=repr(app.exception))
+        self._button(app, "Open coauthor network").click().run()
+        self.assertTrue(_ok(app), msg=repr(app.exception))
+        self.assertEqual(app.sidebar.radio[0].value, "Coauthor network")
+        self.assertEqual(self._input(app, "Author id"), "A1")
+
     def test_search_page_shows_sample_paper_link(self):
         app = self._run()
         app.sidebar.radio[0].set_value("Paper search").run()
