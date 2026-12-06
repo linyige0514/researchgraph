@@ -11,7 +11,7 @@ Group 6: Linyi Ge, Ruoqi Kang, Xiao Liu, Xinchen Zu.
 | `etl/` | OpenAlex extraction, cleaning, embeddings, loading, refresh | Linyi (Member 1) | implemented, tests pass |
 | `queries/` | Document collections, entity queries, semantic search, vector index config | Xiao (Member 2) | function stubs |
 | `graph/` | Graph traversals and the agent's Python tools (see `docs/GRAPH.md`) | Ruoqi (Member 3) | implemented, tests pass |
-| `app/` | Streamlit pages and LangChain agent | Xinchen (Member 4) | starter page |
+| `app/` | Streamlit pages and LangChain agent | Xinchen (Member 4) | implemented |
 | `shared/db.py` | Read-only database connection used by queries, graph and app | shared | ready |
 | `docs/` | P1 plan, P2 design, P3/P4 work plan, data contract, ETL guide | shared | |
 | `tests/` | Unit tests (run in GitHub Actions on every push) | everyone | |
@@ -37,7 +37,7 @@ Get data:
 - **Or restore a snapshot** Linyi shares: `arangorestore --input-directory <snapshot>`
   (snapshots are made with `python -m etl.cli backup` and are not committed to git).
 
-Check it works: `streamlit run app/streamlit_app.py` shows the loaded counts.
+Check it works: `streamlit run app/streamlit_app.py`. Set `RESEARCHGRAPH_DATA_SOURCE=mock` to use the labeled sample corpus when ArangoDB is not running. The research assistant needs `OPENAI_API_KEY`; the other pages do not. See `docs/MEMBER4_HANDOFF.md`.
 
 Run the tests: `python -m unittest discover -s tests -t . -v`
 
