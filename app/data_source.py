@@ -169,7 +169,45 @@ def get_institution_details(institution_id: str) -> Result:
     return _call(get_institution_details_live, mock_data.get_institution_details, institution_id)
 
 
+def semantic_incompatibility() -> str | None:
+    """Why Member 2's semantic search cannot query this corpus, or None if it can.
+
+    ``queries/semantic.py`` hardcodes OpenAI ``text-embedding-3-small`` at 1536
+    dimensions. Member 1's ETL stores ``papers.embedding`` from ``config.yaml``.
+    Calling the live function against MiniLM vectors either asks OpenAI for a
+    1536-d query or returns no rows, because the AQL filters on that model and
+    length. This check does not call OpenAI and does not substitute sample scores.
+    """
+    try:
+        embedding = load_config().get("embedding") or {}
+    except Exception:
+        return None
+    provider = str(embedding.get("provider") or "openai").strip().lower()
+    model = str(embedding.get("model") or "")
+    try:
+        dimension = int(embedding.get("dimension") or 0)
+    except (TypeError, ValueError):
+        dimension = 0
+    if provider == "openai" and model == "text-embedding-3-small" and dimension == 1536:
+        return None
+    return (
+        "Semantic search is unavailable with this corpus. "
+        f"config.yaml stores {model or 'an unspecified model'} "
+        f"({provider}, {dimension}-d) on papers.embedding. "
+        "queries/semantic.py still embeds the query with OpenAI "
+        "text-embedding-3-small (1536-d) and keeps only papers with that "
+        "embedding_model and length. Keyword search, trends, and the graph "
+        "pages still work. This is not an OPENAI_API_KEY problem. "
+        "Member 2 needs to embed the query with embedding.provider from "
+        "config.yaml (sentence-transformers, L2-normalized, when provider is local)."
+    )
+
+
 def semantic_search(query: str, limit: int = 10) -> Result:
+    if get_mode() != "mock":
+        reason = semantic_incompatibility()
+        if reason:
+            raise DataSourceError(reason)
     return _call(semantic_search_live, mock_data.semantic_search, query, limit=limit)
 
 

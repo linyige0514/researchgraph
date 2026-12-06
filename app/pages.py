@@ -51,10 +51,14 @@ def page_search() -> None:
     st.caption("Keyword: `queries.papers.search_papers`. Semantic: `queries.semantic.semantic_search`.")
     mode = st.radio("Mode", ["Keyword", "Semantic"], horizontal=True, key="search_mode")
     if mode == "Semantic":
-        st.caption(
-            "Live semantic search calls OpenAI (`text-embedding-3-small`) and then the database. "
-            "It needs `OPENAI_API_KEY`. Sample mode ranks the fixture text by token overlap and is marked MOCK DATA."
-        )
+        mismatch = data_source.semantic_incompatibility()
+        if data_source.get_mode() != "mock" and mismatch:
+            st.caption(mismatch)
+        else:
+            st.caption(
+                "Sample mode ranks the fixture text by token overlap and is marked MOCK DATA. "
+                "A live OpenAI corpus uses queries.semantic.semantic_search and needs OPENAI_API_KEY."
+            )
     default = "graph" if data_source.preferred_source() == "mock" else ""
     if "search_query" not in st.session_state:
         st.session_state["search_query"] = default

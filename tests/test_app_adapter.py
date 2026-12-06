@@ -85,13 +85,37 @@ class FallbackTest(unittest.TestCase):
         self.assertIn("FakeArangoError", result.error)
 
     def test_semantic_api_error_is_not_replaced_with_sample_scores(self):
+        openai_corpus = {"embedding": {
+            "provider": "openai", "model": "text-embedding-3-small", "dimension": 1536}}
         with mock.patch.dict(os.environ, {"RESEARCHGRAPH_DATA_SOURCE": "auto"}):
-            with mock.patch.object(data_source, "database_reachable", return_value=True):
-                with mock.patch.object(data_source, "semantic_search_live",
-                                       side_effect=RuntimeError("openai auth")):
-                    with self.assertRaises(data_source.DataSourceError) as caught:
-                        data_source.semantic_search("citation graphs")
+            with mock.patch.object(data_source, "load_config", return_value=openai_corpus):
+                with mock.patch.object(data_source, "database_reachable", return_value=True):
+                    with mock.patch.object(data_source, "semantic_search_live",
+                                           side_effect=RuntimeError("openai auth")):
+                        with self.assertRaises(data_source.DataSourceError) as caught:
+                            data_source.semantic_search("citation graphs")
         self.assertIn("openai auth", str(caught.exception))
+        self.assertNotIn("MOCK DATA", str(caught.exception))
+
+    def test_minilm_semantic_search_does_not_call_the_openai_query(self):
+        with mock.patch.dict(os.environ, {"RESEARCHGRAPH_DATA_SOURCE": "live"}):
+            with mock.patch.object(data_source, "semantic_search_live",
+                                   side_effect=AssertionError("Member 2 semantic search was called")):
+                with self.assertRaises(data_source.DataSourceError) as caught:
+                    data_source.semantic_search("citation graphs")
+        message = str(caught.exception)
+        self.assertIn("sentence-transformers/all-MiniLM-L6-v2", message)
+        self.assertIn("384", message)
+        self.assertIn("text-embedding-3-small", message)
+        self.assertIn("Keyword search", message)
+
+    def test_mock_semantic_search_still_uses_the_sample(self):
+        with mock.patch.dict(os.environ, {"RESEARCHGRAPH_DATA_SOURCE": "mock"}):
+            with mock.patch.object(data_source, "semantic_search_live",
+                                   side_effect=AssertionError("live semantic search")):
+                result = data_source.semantic_search("citation graphs")
+        self.assertEqual(result.label, "MOCK DATA")
+        self.assertEqual(result.data[0]["paper_id"], "W100")
 
     def test_bad_citation_direction_is_rejected_before_fallback(self):
         with mock.patch.dict(os.environ, {"RESEARCHGRAPH_DATA_SOURCE": "mock"}):
