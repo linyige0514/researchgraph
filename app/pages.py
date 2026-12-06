@@ -5,7 +5,9 @@ import pandas as pd
 import streamlit as st
 
 from app import data_source
+from app.assistant import MISSING_KEY_MESSAGE, answer, llm_configured
 from app.network import citation_svg, coauthor_svg
+from app.tools import TOOLS
 from app.ui import papers_table, record_fields, show_notices, show_result
 
 
@@ -38,7 +40,8 @@ def page_home() -> None:
         "- **Paper details** — one work by its OpenAlex short key, with DOI and OpenAlex links\n"
         "- **Publication trends** — active core papers per year\n"
         "- **Authors and institutions** — profiles plus institution paper counts\n"
-        "- **Citation network** and **Coauthor network** — graph traversals with the edges drawn"
+        "- **Citation network** and **Coauthor network** — graph traversals with the edges drawn\n"
+        "- **Research assistant** — LangChain, limited to the approved read-only tools"
     )
 
 
@@ -354,6 +357,38 @@ def page_coauthors() -> None:
         st.info("No co-authors on active core papers.")
 
 
+def page_chat() -> None:
+    st.header("Research assistant")
+    st.caption("LangChain may call only the six read-only tools in `graph/tools.py`. It does not write AQL.")
+    if not llm_configured():
+        st.info(MISSING_KEY_MESSAGE)
+        st.markdown("**Approved tools**")
+        for name in TOOLS:
+            st.markdown(f"- `{name}`")
+        return
+    if "chat" not in st.session_state:
+        st.session_state["chat"] = []
+    for message in st.session_state["chat"]:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+            if message.get("evidence"):
+                with st.expander("Tool results"):
+                    st.json(message["evidence"])
+    prompt = st.chat_input("Ask about papers, authors, or citations")
+    if not prompt:
+        return
+    history = list(st.session_state["chat"])
+    st.session_state["chat"].append({"role": "user", "content": prompt})
+    result = answer(prompt, history=history)
+    content = result["answer"] if result["ok"] else result["error"]
+    st.session_state["chat"].append({
+        "role": "assistant",
+        "content": content,
+        "evidence": result.get("evidence") or [],
+    })
+    st.rerun()
+
+
 PAGES = {
     "Home": page_home,
     "Paper search": page_search,
@@ -362,4 +397,5 @@ PAGES = {
     "Authors and institutions": page_entities,
     "Citation network": page_citations,
     "Coauthor network": page_coauthors,
+    "Research assistant": page_chat,
 }

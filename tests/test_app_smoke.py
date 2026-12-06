@@ -27,13 +27,19 @@ def _text(at: AppTest) -> str:
 class StreamlitSmokeTest(unittest.TestCase):
     def setUp(self):
         self._env = os.environ.get("RESEARCHGRAPH_DATA_SOURCE")
+        self._key = os.environ.get("OPENAI_API_KEY")
         os.environ["RESEARCHGRAPH_DATA_SOURCE"] = "mock"
+        os.environ["OPENAI_API_KEY"] = ""
 
     def tearDown(self):
         if self._env is None:
             os.environ.pop("RESEARCHGRAPH_DATA_SOURCE", None)
         else:
             os.environ["RESEARCHGRAPH_DATA_SOURCE"] = self._env
+        if self._key is None:
+            os.environ.pop("OPENAI_API_KEY", None)
+        else:
+            os.environ["OPENAI_API_KEY"] = self._key
 
     def _run(self) -> AppTest:
         app = AppTest.from_file(str(APP), default_timeout=40)
@@ -53,6 +59,13 @@ class StreamlitSmokeTest(unittest.TestCase):
             app.sidebar.radio[0].set_value(label).run()
             self.assertTrue(_ok(app), msg=f"{label}: {app.exception}")
             self.assertIn("MOCK DATA", _text(app))
+
+    def test_assistant_explains_missing_key(self):
+        app = self._run()
+        app.sidebar.radio[0].set_value("Research assistant").run()
+        self.assertTrue(_ok(app), msg=repr(app.exception))
+        self.assertIn("OPENAI_API_KEY", _text(app))
+        self.assertIn("search_papers", _text(app))
 
     def test_search_page_shows_sample_paper_link(self):
         app = self._run()
