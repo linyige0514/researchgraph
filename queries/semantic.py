@@ -1,26 +1,40 @@
-"""Semantic retrieval over OpenAI embeddings stored by the ETL."""
+from functools import lru_cache
 
+from etl.common import load_config
+from etl.embed import local_embedder
 from shared.db import aql
 
-MODEL = "text-embedding-3-small"
-DIMENSION = 1536
+
+@lru_cache(maxsize=1)
+def _get_local_embedder(model: str):
+    return local_embedder(model)
 
 
 def semantic_search(query: str, limit: int = 10, *, demo_index: bool = False) -> list:
-    """Rank active core papers, or use the optional local demo vector index."""
+    """Rank active core papers, or query the legacy demo index."""
     query = query.strip()
     if not query:
         return []
+
     limit = max(1, min(limit, 20))
 
-    from openai import OpenAI
+    if demo_index:
+        from openai import OpenAI
 
-    response = OpenAI(timeout=20.0, max_retries=0).embeddings.create(
-        model=MODEL,
-        input=query,
-    )
-    vector = response.data[0].embedding
-    if len(vector) != DIMENSION:
+        model = "text-embedding-3-small"
+        dimension = 1536
+        response = OpenAI(timeout=20.0, max_retries=0).embeddings.create(
+            model=model,
+            input=query,
+        )
+        vector = response.data[0].embedding
+    else:
+        config = load_config()["embedding"]
+        model = config["model"]
+        dimension = int(config["dimension"])
+        vector = _get_local_embedder(model)([query])[0]
+
+    if len(vector) != dimension:
         raise ValueError("Unexpected query embedding dimension.")
 
     if demo_index:
@@ -50,4 +64,4 @@ def semantic_search(query: str, limit: int = 10, *, demo_index: bool = False) ->
             paper_id: p._key, title: p.title, publication_year: p.publication_year,
             openalex_id: p.openalex_id, doi: p.doi, score: score
         }
-    """, model=MODEL, dimension=DIMENSION, vector=vector, limit=limit)
+    """, model=model, dimension=dimension, vector=vector, limit=limit)
