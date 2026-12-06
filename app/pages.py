@@ -5,6 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from app import data_source
+from app.network import citation_svg, coauthor_svg
 from app.ui import papers_table, record_fields, show_notices, show_result
 
 
@@ -35,7 +36,9 @@ def page_home() -> None:
     st.markdown(
         "- **Paper search** — keyword title search, or semantic search over embeddings\n"
         "- **Paper details** — one work by its OpenAlex short key, with DOI and OpenAlex links\n"
-        "- **Publication trends** — active core papers per year"
+        "- **Publication trends** — active core papers per year\n"
+        "- **Authors and institutions** — profiles plus institution paper counts\n"
+        "- **Citation network** and **Coauthor network** — graph traversals with the edges drawn"
     )
 
 
@@ -138,9 +141,225 @@ def page_trends() -> None:
     st.dataframe(frame, hide_index=True)
 
 
+def _optional_year(text: str):
+    text = (text or "").strip()
+    if not text:
+        return None
+    return int(text)
+
+
+def page_entities() -> None:
+    st.header("Authors and institutions")
+    st.caption(
+        "Profiles: `queries.entities`. Counts and co-authors: "
+        "`graph.institutions` and `graph.collaborators`."
+    )
+    author_tab, institution_tab = st.tabs(["Author", "Institution"])
+    with author_tab:
+        _author_panel()
+    with institution_tab:
+        _institution_panel()
+
+
+def _author_panel() -> None:
+    if "author_id" not in st.session_state:
+        st.session_state["author_id"] = "A1" if data_source.preferred_source() == "mock" else ""
+    st.text_input("OpenAlex author id", key="author_id")
+    submitted = st.button("Load author", type="primary")
+    auto = data_source.preferred_source() == "mock" and "author_bundle" not in st.session_state
+    author_id = st.session_state.get("author_id", "").strip()
+    if (submitted or auto) and author_id:
+        try:
+            profile = data_source.get_author_details(author_id)
+            collabs = data_source.find_collaborators(author_id)
+        except data_source.DataSourceError as exc:
+            st.error(str(exc))
+            return
+        st.session_state["author_bundle"] = (profile, collabs)
+    bundle = st.session_state.get("author_bundle")
+    if not bundle:
+        st.info("Enter an author id such as A1.")
+        return
+    profile, collabs = bundle
+    show_result(profile)
+    if not profile.data:
+        st.warning("That author is not loaded.")
+        return
+    record_fields(profile.data, [
+        ("Author id", "author_id"),
+        ("Name", "display_name"),
+        ("OpenAlex", "openalex_id"),
+        ("ORCID", "orcid"),
+    ])
+    show_result(collabs)
+    show_notices(collabs.data.get("notices"))
+    st.markdown(f"**Active core papers:** {collabs.data.get('core_paper_count', 0)}")
+    rows = collabs.data.get("collaborators") or []
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True)
+    else:
+        st.info("No co-authors on active core papers.")
+    if st.button("Open coauthor network"):
+        st.session_state["coauthor_id"] = profile.data["author_id"]
+        st.session_state["nav"] = "Coauthor network"
+        st.rerun()
+
+
+def _institution_panel() -> None:
+    if "institution_id" not in st.session_state:
+        st.session_state["institution_id"] = "I10" if data_source.preferred_source() == "mock" else ""
+    st.text_input("OpenAlex institution id", key="institution_id")
+    left, right = st.columns(2)
+    year_from_text = left.text_input("Year from", key="inst_year_from", placeholder="2021")
+    year_to_text = right.text_input("Year to", key="inst_year_to", placeholder="2025")
+    submitted = st.button("Load institution", type="primary")
+    auto = data_source.preferred_source() == "mock" and "inst_bundle" not in st.session_state
+    institution_id = st.session_state.get("institution_id", "").strip()
+    if (submitted or auto) and institution_id:
+        try:
+            year_from = _optional_year(year_from_text)
+            year_to = _optional_year(year_to_text)
+        except ValueError:
+            st.error("Years must be integers.")
+            return
+        try:
+            profile = data_source.get_institution_details(institution_id)
+            counts = data_source.get_institution_paper_count(
+                institution_id, year_from=year_from, year_to=year_to)
+            top = data_source.get_top_institutions(limit=20, year_from=year_from, year_to=year_to)
+        except data_source.DataSourceError as exc:
+            st.error(str(exc))
+            return
+        st.session_state["inst_bundle"] = (profile, counts, top)
+    bundle = st.session_state.get("inst_bundle")
+    if not bundle:
+        st.info("Enter an institution id such as I10.")
+        return
+    profile, counts, top = bundle
+    show_result(profile)
+    if profile.data:
+        record_fields(profile.data, [
+            ("Institution id", "institution_id"),
+            ("Name", "display_name"),
+            ("Country", "country_code"),
+            ("Type", "institution_type"),
+            ("OpenAlex", "openalex_id"),
+        ])
+    else:
+        st.warning("That institution profile is not loaded.")
+    show_result(counts)
+    if counts.data:
+        c1, c2 = st.columns(2)
+        c1.metric("Distinct core papers", counts.data["paper_count"])
+        c2.metric("Authors observed", counts.data["author_count"])
+    show_result(top)
+    rows = top.data or []
+    if not rows:
+        st.info("No institutions in this year range.")
+        return
+    frame = pd.DataFrame(rows)
+    st.bar_chart(frame, x="institution_id", y="paper_count",
+                 x_label="Institution", y_label="Distinct core papers", sort=False)
+    st.dataframe(frame, hide_index=True)
+
+
+def page_citations() -> None:
+    st.header("Citation network")
+    st.caption("`graph.citations.explore_citations`. Edges point from the citing paper to the cited paper.")
+    if "cite_paper" not in st.session_state and data_source.preferred_source() == "mock":
+        st.session_state["cite_paper"] = "W400"
+    c1, c2, c3, c4 = st.columns(4)
+    c1.text_input("Paper id", key="cite_paper")
+    depth = c2.selectbox("Depth", [1, 2], index=1, key="cite_depth")
+    direction = c3.selectbox("Direction", ["references", "cited_by", "both"], key="cite_direction")
+    scope = c4.selectbox("Scope", ["core", "all"], key="cite_scope")
+    submitted = st.button("Explore", type="primary")
+    auto = data_source.preferred_source() == "mock" and "cite_result" not in st.session_state
+    paper_id = (st.session_state.get("cite_paper") or "").strip()
+    if (submitted or auto) and paper_id:
+        try:
+            result = data_source.explore_citations(
+                paper_id, depth=int(depth), direction=direction, scope=scope)
+        except ValueError as exc:
+            st.error(str(exc))
+            return
+        except data_source.DataSourceError as exc:
+            st.error(str(exc))
+            return
+        st.session_state["cite_result"] = result
+    result = st.session_state.get("cite_result")
+    if result is None:
+        st.info("Enter a paper id such as W400.")
+        return
+    show_result(result)
+    graph = result.data or {}
+    show_notices(graph.get("notices"))
+    if not graph.get("found"):
+        st.warning("That paper is not in the loaded graph.")
+        return
+    drawing = citation_svg(graph.get("nodes") or [], graph.get("edges") or [])
+    if drawing:
+        st.html(drawing)
+    st.subheader("Nodes")
+    papers_table(graph.get("nodes") or [])
+    st.subheader("Edges")
+    edges = graph.get("edges") or []
+    if edges:
+        st.dataframe(pd.DataFrame(edges), hide_index=True)
+    else:
+        st.info("No citation edges in this slice of the graph.")
+
+
+def page_coauthors() -> None:
+    st.header("Coauthor network")
+    st.caption("`graph.collaborators.find_collaborators`. Strength is the number of distinct shared core papers.")
+    if "coauthor_id" not in st.session_state and data_source.preferred_source() == "mock":
+        st.session_state["coauthor_id"] = "A1"
+    left, right = st.columns([2, 1])
+    left.text_input("Author id", key="coauthor_id")
+    limit = right.slider("Collaborators", min_value=1, max_value=20, value=10, key="coauthor_limit")
+    submitted = st.button("Find coauthors", type="primary")
+    auto = data_source.preferred_source() == "mock" and "coauthor_result" not in st.session_state
+    author_id = (st.session_state.get("coauthor_id") or "").strip()
+    if (submitted or auto) and author_id:
+        try:
+            st.session_state["coauthor_result"] = data_source.find_collaborators(author_id, limit=limit)
+        except data_source.DataSourceError as exc:
+            st.error(str(exc))
+            return
+    result = st.session_state.get("coauthor_result")
+    if result is None:
+        st.info("Enter an author id such as A1.")
+        return
+    show_result(result)
+    payload = result.data or {}
+    show_notices(payload.get("notices"))
+    author = payload.get("author")
+    if not author:
+        st.warning("That author is not in the loaded corpus.")
+        return
+    st.markdown(
+        f"**{author.get('display_name') or author['author_id']}** · "
+        f"{payload.get('core_paper_count', 0)} active core papers"
+    )
+    if author.get("openalex_id"):
+        st.markdown(f"[OpenAlex]({author['openalex_id']})")
+    drawing = coauthor_svg(author, payload.get("collaborators") or [])
+    if drawing:
+        st.html(drawing)
+    rows = payload.get("collaborators") or []
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True)
+    else:
+        st.info("No co-authors on active core papers.")
+
+
 PAGES = {
     "Home": page_home,
     "Paper search": page_search,
     "Paper details": page_paper,
     "Publication trends": page_trends,
+    "Authors and institutions": page_entities,
+    "Citation network": page_citations,
+    "Coauthor network": page_coauthors,
 }

@@ -5,8 +5,9 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
+from app.pages import PAGES
+
 APP = Path(__file__).resolve().parents[1] / "app" / "streamlit_app.py"
-PAGES = ["Home", "Paper search", "Paper details", "Publication trends"]
 
 
 def _ok(at: AppTest) -> bool:
