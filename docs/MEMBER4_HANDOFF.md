@@ -69,7 +69,7 @@ Shared or local ArangoDB. Put the four `ARANGO_*` values in `.env` (see the next
 RESEARCHGRAPH_DATA_SOURCE=live streamlit run app/streamlit_app.py
 ```
 
-`auto` is the default when the variable is unset: use ArangoDB if `ARANGO_URL` accepts a connection, otherwise the labeled sample. Chat and live semantic search also need `OPENAI_API_KEY` in the environment. `OPENAI_MODEL` is optional (default `gpt-4o-mini`).
+`auto` is the default when the variable is unset: use ArangoDB if `ARANGO_URL` accepts a connection, otherwise the labeled sample. Only chat needs `OPENAI_API_KEY`; local semantic search does not. `OPENAI_MODEL` is optional (default `gpt-4o-mini`).
 
 Tests, still from the repository root, with the venv active:
 
@@ -91,7 +91,7 @@ No application code change. `streamlit run app/streamlit_app.py` is the same com
 | `ARANGO_DB` | unused | database name, usually `researchgraph` |
 | `ARANGO_APP_USER` | unused | read-only user, usually `researchgraph_app` |
 | `ARANGO_APP_PASSWORD` | unused | that user's password |
-| `OPENAI_API_KEY` | unset unless you want to try chat against the sample | required for chat and for live semantic search |
+| `OPENAI_API_KEY` | unset unless you want to try chat against the sample | required for chat only |
 | `OPENAI_MODEL` | optional | optional, default `gpt-4o-mini` |
 
 `auto` (the `config.yaml` default) uses the database when `ARANGO_URL` accepts a TCP connection and shows the labeled sample only when it does not. An empty live result stays empty. A missing embedding key on a live database is reported. Sample overlap scores are not substituted for that failure.
@@ -104,7 +104,7 @@ ARANGO_DB=researchgraph
 ARANGO_APP_USER=researchgraph_app
 ARANGO_APP_PASSWORD=<password the team set in setup-db>
 RESEARCHGRAPH_DATA_SOURCE=live
-OPENAI_API_KEY=<your key, only for chat and semantic search>
+OPENAI_API_KEY=<your key, only for chat>
 ```
 
 Use the read-only app user (`ARANGO_APP_USER`), not `ARANGO_ETL_USER`. The ETL password stays out of the Streamlit process.
@@ -167,7 +167,7 @@ Offline tests already cover the sample corpus, the env switch, empty live result
 8. **Institution.** Load an id from `python -c "from graph.institutions import get_top_institutions; print(get_top_institutions(limit=5))"`. Paper count and author count must match `get_institution_paper_count` for the same id. The top-institutions chart must match that list.
 9. **Citation network.** From `python -m graph.demo`, take the paper id. On Citation network, depth 2, direction `references`, scope `core`, then repeat with `cited_by`. Nodes and edges must match `python -c "from graph.citations import explore_citations; print(explore_citations('W…', depth=2, direction='references'))"`. The drawing's arrows point citing paper to cited paper.
 10. **Coauthor network.** Same author id as step 7. The drawing and table must match `find_collaborators` (distinct shared core papers, not raw edge counts).
-11. **Semantic search, after Member 2 updates `queries/semantic.py`.** Until then, Paper search → Semantic on a live MiniLM corpus shows "Semantic search is unavailable with this corpus" and does not call OpenAI or show MOCK DATA scores. Keyword search still works. After the proposed change in the compatibility section, a short phrase must match `python -c "from queries.semantic import semantic_search; print(semantic_search('YOUR PHRASE', limit=5))"`.
+11. **Semantic search.** Paper search → Semantic uses the shared local MiniLM model and returns ranked papers. Compare with `queries.semantic.semantic_search` against the same database. No OpenAI key is needed.
 12. **Size.** Repeat search, trends, and a depth-2 citation on the loaded corpus (up to `config.yaml` `core_work_limit`, 3000). Note any page that is too slow to use. This check does not change code.
 13. **Chat, real key, live database.** `OPENAI_API_KEY` set and `RESEARCHGRAPH_DATA_SOURCE=live`. Ask "How many active core papers were published in each year?" The tool result must be `get_publication_trends`, and the counts under Records retrieved must match the trends page. Ask for one paper id from that corpus. Every DOI and OpenAlex URL in the reply must be a URL from the tool JSON. Ask for a nonsense title. The reply must say nothing was retrieved, not a paper from general knowledge.
 14. **Tool budget on a live turn.** Ask one question that needs several lookups (a paper, its citations, and an author). The sixth tool call returns the limit error from `graph.tools.ToolBudget` ("Tool-call limit of 5 per turn reached") instead of another query.
@@ -178,53 +178,14 @@ Offline tests already cover the sample corpus, the env switch, empty live result
 
 - Docker was not available in the environment that added this branch, so the live fixture load and the shared database were not executed here.
 - Chat was not run against a live model. The missing-key path and the grounding checks are tested offline.
-- Member 2's `queries/semantic.py` still embeds queries with OpenAI `text-embedding-3-small` (1536). The app refuses that call on a MiniLM corpus instead of crashing or inventing scores. The vector index in `config.yaml` stays disabled (`arango.vector_index.enabled: false`).
+- Live MiniLM retrieval still needs validation against the shared database. Offline compatibility tests do not replace that check.
 - `docs/ETL.md` still describes `text-embedding-3-small`. The code path that actually runs is `config.yaml` → `etl/embed.py` (`provider: local`). That doc update belongs to Member 1.
 
 ## Embedding compatibility (MiniLM vs semantic search)
 
 Member 1 stores L2-normalized 384-d vectors from `sentence-transformers/all-MiniLM-L6-v2` on `papers.embedding` (`etl/embed.py` `local_embedder`, `normalize_embeddings=True`; `config.yaml` `embedding.dimension: 384`; `docs/DATA_CONTRACT.md`). The optional ArangoDB vector index, when enabled, uses field `embedding`, metric `cosine`, and that same dimension (`etl/load.py` `ensure_vector_index`). It is off in the pilot.
 
-Member 2's `queries/semantic.py` still hardcodes `MODEL = "text-embedding-3-small"` and `DIMENSION = 1536`, builds the query with `OpenAI().embeddings.create`, and filters `p.embedding_model == @model` and `LENGTH(p.embedding) == @dimension`. Those filters match nothing in a MiniLM corpus. Cosine is the right metric only when the query vector is the same model and normalization. The app (`app/data_source.py` `semantic_incompatibility`) detects this and raises a clear `DataSourceError` before calling Member 2, so Streamlit and the assistant do not crash and do not fall back to sample scores. Keyword search does not use embeddings.
-
-Proposed change, owner Xiao (Member 2), file `queries/semantic.py` only. Not applied on this branch:
-
-```python
-"""Semantic retrieval over the embeddings stored by the ETL."""
-from etl.common import load_config
-from shared.db import aql
-
-def _settings():
-    ec = load_config()["embedding"]
-    return ec.get("provider", "openai"), ec["model"], int(ec["dimension"])
-
-def _query_vector(text, provider, model, dimension):
-    if provider == "local":
-        from sentence_transformers import SentenceTransformer
-        encoder = SentenceTransformer(model)
-        row = encoder.encode([text], normalize_embeddings=True, show_progress_bar=False)[0]
-        vector = [float(x) for x in row]
-    elif provider == "openai":
-        from openai import OpenAI
-        response = OpenAI(timeout=20.0, max_retries=0).embeddings.create(model=model, input=text)
-        vector = list(response.data[0].embedding)
-    else:
-        raise ValueError(f"Unknown embedding.provider {provider!r}")
-    if len(vector) != dimension:
-        raise ValueError("Unexpected query embedding dimension.")
-    return vector
-
-def semantic_search(query, limit=10, *, demo_index=False):
-    query = query.strip()
-    if not query:
-        return []
-    limit = max(1, min(limit, 20))
-    provider, model, dimension = _settings()
-    vector = _query_vector(query, provider, model, dimension)
-    # Keep the existing AQL. Bind model and dimension from _settings(), not the old constants.
-```
-
-Also update `docs/MEMBER2_HANDOFF.md` (still says 1536 and `text-embedding-3-small`). Same owner.
+Upstream commit `af55cdc` now uses the same `etl.embed.local_embedder` as Crystal's ETL, reads the model and dimension from config, validates query dimensions, and ranks active core papers by cosine similarity. The default path does not call OpenAI; the legacy demo index is opt-in. Member 4 now permits this local path and rejects incompatible non-local configuration. Regression tests cover the adapter, 384-dimensional bindings, dimension mismatch, and empty queries. Teammate implementation files are unchanged.
 
 ## Load the OpenAlex pilot on macOS (Apple Silicon)
 
@@ -334,5 +295,5 @@ Expect core `100`, years 2021–2025 with 20 each, and 100 vectors of length 384
 streamlit run app/streamlit_app.py
 ```
 
-Home must not show the MOCK DATA banner. Paper search (keyword), trends, authors, institutions, and both networks read ArangoDB. Semantic mode shows the MiniLM incompatibility message and does not crash. After Member 2's `queries/semantic.py` change above, the same page returns ranked papers with DOI and OpenAlex links and still does not need `OPENAI_API_KEY`. Chat still needs `OPENAI_API_KEY` in `.env` and a restart.
+Home must not show the MOCK DATA banner. Paper search (keyword), trends, authors, institutions, and both networks read ArangoDB. Semantic mode uses local MiniLM and returns ranked papers with DOI and OpenAlex links without `OPENAI_API_KEY`. Chat still needs `OPENAI_API_KEY` in `.env` and a restart.
 

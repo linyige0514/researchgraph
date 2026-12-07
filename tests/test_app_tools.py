@@ -170,14 +170,16 @@ class GroundingTest(unittest.TestCase):
         self.assertIn("https://openalex.org/W100", body)
         self.assertIn("Citation Analysis", body)
 
-    def test_semantic_tool_reports_minilm_mismatch_without_calling_openai(self):
+    def test_semantic_tool_returns_live_minilm_results(self):
+        payload = [{"paper_id": "W100", "score": 0.9}]
         with mock.patch.dict(os.environ, {"RESEARCHGRAPH_DATA_SOURCE": "live"}):
-            with mock.patch("queries.semantic.semantic_search",
-                            side_effect=AssertionError("OpenAI semantic search")):
-                result = tools.call_tool("semantic_search_papers", {"query": "graphs"})
-        self.assertFalse(result["ok"])
-        self.assertIn("all-MiniLM-L6-v2", result["error"])
-        self.assertIn("1536", result["error"])
+            with mock.patch("app.data_source.database_reachable", return_value=True):
+                with mock.patch("app.data_source.semantic_search_live", return_value=payload):
+                    result = tools.call_tool("semantic_search_papers", {"query": "graphs"})
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["source"], "live")
+        self.assertEqual(result["data"], payload)
+        self.assertNotIn("notice", result)
 
     def test_empty_tool_payload_is_labeled(self):
         with mock.patch.dict(os.environ, {"RESEARCHGRAPH_DATA_SOURCE": "mock"}):

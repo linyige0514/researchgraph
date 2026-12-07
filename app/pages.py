@@ -57,7 +57,7 @@ def page_search() -> None:
         else:
             st.caption(
                 "Sample mode ranks the fixture text by token overlap and is marked MOCK DATA. "
-                "A live OpenAI corpus uses queries.semantic.semantic_search and needs OPENAI_API_KEY."
+                "Live semantic search uses local MiniLM embeddings; no OpenAI API key is needed."
             )
     default = "graph" if data_source.preferred_source() == "mock" else ""
     if "search_query" not in st.session_state:

@@ -170,36 +170,20 @@ def get_institution_details(institution_id: str) -> Result:
 
 
 def semantic_incompatibility() -> str | None:
-    """Why Member 2's semantic search cannot query this corpus, or None if it can.
-
-    ``queries/semantic.py`` hardcodes OpenAI ``text-embedding-3-small`` at 1536
-    dimensions. Member 1's ETL stores ``papers.embedding`` from ``config.yaml``.
-    Calling the live function against MiniLM vectors either asks OpenAI for a
-    1536-d query or returns no rows, because the AQL filters on that model and
-    length. This check does not call OpenAI and does not substitute sample scores.
-    """
+    """Validate configuration for Member 2's local core-paper search."""
     try:
-        embedding = load_config().get("embedding") or {}
-    except Exception:
-        return None
-    provider = str(embedding.get("provider") or "openai").strip().lower()
-    model = str(embedding.get("model") or "")
-    try:
-        dimension = int(embedding.get("dimension") or 0)
-    except (TypeError, ValueError):
-        dimension = 0
-    if provider == "openai" and model == "text-embedding-3-small" and dimension == 1536:
+        embedding = load_config()["embedding"]
+        provider = str(embedding.get("provider", "")).strip().lower()
+        model = str(embedding.get("model", "")).strip()
+        dimension = int(embedding.get("dimension", 0))
+    except (KeyError, TypeError, ValueError, OSError) as exc:
+        return f"Cannot read semantic search embedding configuration: {exc}"
+    if provider == "local" and model and dimension > 0:
         return None
     return (
-        "Semantic search is unavailable with this corpus. "
-        f"config.yaml stores {model or 'an unspecified model'} "
-        f"({provider}, {dimension}-d) on papers.embedding. "
-        "queries/semantic.py still embeds the query with OpenAI "
-        "text-embedding-3-small (1536-d) and keeps only papers with that "
-        "embedding_model and length. Keyword search, trends, and the graph "
-        "pages still work. This is not an OPENAI_API_KEY problem. "
-        "Member 2 needs to embed the query with embedding.provider from "
-        "config.yaml (sentence-transformers, L2-normalized, when provider is local)."
+        "Semantic search over core papers requires a local embedding model. "
+        "Use the same model and dimension as the ETL corpus in config.yaml "
+        "(sentence-transformers/all-MiniLM-L6-v2, 384 dimensions for this corpus)."
     )
 
 
