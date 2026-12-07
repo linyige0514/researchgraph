@@ -23,6 +23,11 @@ AUTHORSHIP_TRUNCATION_LIMIT = 100
 class PermanentAPIError(RuntimeError):
     """A request that should not be retried (4xx other than 429)."""
 
+    def __init__(self, message: str, status: int | None = None, body: str = ""):
+        super().__init__(message)
+        self.status = status
+        self.body = body
+
 
 class OpenAlexClient:
     def __init__(self, cfg: dict, session: requests.Session | None = None):
@@ -38,6 +43,7 @@ class OpenAlexClient:
         self.session = session or requests.Session()
         self.request_count = 0
         self._select_supported = True
+        self._id_filter_name = "ids.openalex"
 
     # -- low level -------------------------------------------------------
     def get(self, path: str, params: dict | None = None) -> dict:
@@ -62,7 +68,8 @@ class OpenAlexClient:
                     time.sleep(wait)
                     last_err = RuntimeError(f"HTTP {resp.status_code}")
                     continue
-                raise PermanentAPIError(f"HTTP {resp.status_code} for {resp.url}: {resp.text[:300]}")
+                raise PermanentAPIError(f"HTTP {resp.status_code} for {resp.url}: {resp.text[:300]}",
+                                        status=resp.status_code, body=resp.text[:2000])
             except (requests.ConnectionError, requests.Timeout) as e:
                 wait = self._backoff(attempt)
                 log.warning("Network error on %s (%s); retry %d in %.1fs", path, e, attempt + 1, wait)
@@ -92,7 +99,8 @@ class OpenAlexClient:
         try:
             return self.get("works", self._with_select(params))
         except PermanentAPIError as e:
-            if self._select_supported and "select" in str(e).lower():
+            # Only fall back when the API's own error text is about `select` (not just the URL)
+            if self._select_supported and e.status == 400 and "select" in e.body.lower():
                 log.warning("`select` rejected; retrying without it")
                 self._select_supported = False
                 return self.get("works", params)
@@ -119,17 +127,31 @@ class OpenAlexClient:
         return self.get(f"works/{key}")
 
     def get_works_by_ids(self, keys: list[str], minimal: bool = False) -> list[dict]:
-        """Fetch up to 50 works by OpenAlex ID in one request."""
+        """Fetch up to 50 works per request by OpenAlex ID."""
         out: list[dict] = []
         for i in range(0, len(keys), 50):
             chunk = keys[i:i + 50]
-            params: dict[str, Any] = {"filter": "ids.openalex:" + "|".join(chunk), "per_page": 50}
-            if minimal:
-                params["select"] = "id,doi,title,publication_year,publication_date,type,cited_by_count,updated_date"
-                out.extend(self.get("works", params).get("results", []))
-            else:
-                out.extend(self.get_works_page(params).get("results", []))
+            out.extend(self._works_by_id_chunk(chunk, minimal))
         return out
+
+    def _works_by_id_chunk(self, chunk: list[str], minimal: bool) -> list[dict]:
+        last: Exception | None = None
+        for name in (self._id_filter_name, "openalex", "ids.openalex"):
+            params: dict[str, Any] = {"filter": f"{name}:" + "|".join(chunk), "per_page": 50}
+            try:
+                if minimal:
+                    params["select"] = ("id,doi,title,publication_year,publication_date,type,"
+                                        "cited_by_count,updated_date")
+                    res = self.get("works", params).get("results", [])
+                else:
+                    res = self.get_works_page(params).get("results", [])
+                self._id_filter_name = name
+                return res
+            except PermanentAPIError as e:
+                if e.status != 400:
+                    raise
+                last = e  # filter name not accepted; try the alternative spelling
+        raise RuntimeError(f"OpenAlex rejected the ID filter: {last}")
 
     def list_topics(self, subfield_id: str) -> list[dict]:
         out, cursor = [], "*"

@@ -109,6 +109,11 @@ def short_id(value: Any) -> str | None:
     return value.rstrip("/").rsplit("/", 1)[-1]
 
 
+def normalize_title(t) -> str:
+    """Lowercase, keep letters/digits only: used to detect the same work loaded twice."""
+    return re.sub(r"[^a-z0-9]+", " ", (t or "").lower()).strip() if isinstance(t, str) or t is None else ""
+
+
 def edge_key(fields: Iterable[Any]) -> str:
     raw = "|".join("" if v is None else str(v) for v in fields)
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:24]

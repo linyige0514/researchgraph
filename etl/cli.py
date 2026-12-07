@@ -30,6 +30,8 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("transform", "validate", "embed", "load", "verify"):
         p = sub.add_parser(name)
         p.add_argument("--run-id", default=None, help="default: latest run")
+    qp = sub.add_parser("quality", help="data-quality report on the loaded database")
+    qp.add_argument("--run-id", default=None, help="run whose reports to include (default: latest)")
     sub.add_parser("vector-index", help="create the papers.embedding vector index")
     sub.add_parser("backup", help="arangodump snapshot (keeps last 3)")
     sub.add_parser("status", help="show latest run reports")
@@ -86,6 +88,17 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(load.run_load(cfg, rid()), indent=2))
     elif a.cmd == "verify":
         print(json.dumps(verify.run_verify(cfg, rid()), indent=2, default=str))
+    elif a.cmd == "quality":
+        from . import quality
+        r = rid()
+        rep = quality.run_quality(cfg, r)
+        from .common import run_dir
+        print(f"Wrote {run_dir(cfg, r) / 'quality_report.md'}")
+        print(json.dumps({"core_papers": rep["core_papers"], "completeness_pct": rep["completeness_pct"],
+                          "same_doi_groups": len(rep["duplicates"]["same_doi_groups"]),
+                          "same_title_groups": rep["duplicates"]["same_title_group_count"],
+                          "near_duplicate_pairs": rep["duplicates"]["near_duplicate_pair_count"],
+                          "mean_precision_at_5": rep["retrieval_check"]["mean_precision_at_5"]}, indent=2))
     elif a.cmd == "vector-index":
         print(load.ensure_vector_index(cfg, load.get_db()))
     elif a.cmd == "backup":

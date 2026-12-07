@@ -6,7 +6,7 @@ import datetime as dt
 import logging
 from pathlib import Path
 
-from .common import (parse_openalex_id, read_json, read_jsonl, run_dir, utc_now,
+from .common import (normalize_title, parse_openalex_id, read_json, read_jsonl, run_dir, utc_now,
                      write_json, write_jsonl)
 from .openalex import AUTHORSHIP_TRUNCATION_LIMIT, OpenAlexClient
 
@@ -88,6 +88,7 @@ def run_extract(cfg: dict, run_id: str, client: OpenAlexClient | None = None,
         "counts_by_year": _counts_by_year(core),
         "source_totals_by_window": {k: v.get("source_total") for k, v in state["windows"].items()},
         "missing_on_refresh": missing,
+        "dedup_decisions": state.get("dedup_decisions", []) if mode == "select" else [],
         "openalex_requests": client.request_count,
     }
     write_json(rdir / "manifest.json", manifest)
@@ -122,7 +123,7 @@ def _select_corpus(corpus: dict, client: OpenAlexClient, raw: Path,
         windows = [(0, corpus["from_date"], corpus["to_date"])]
         quotas = [limit]
 
-    selected: list[dict] = []
+    pools: list[tuple] = []
     for (year, start, end), quota in zip(windows, quotas):
         candidates: dict[str, dict] = {}
         chunks = [topics[i:i + TOPIC_CHUNK] for i in range(0, len(topics), TOPIC_CHUNK)]
@@ -148,19 +149,74 @@ def _select_corpus(corpus: dict, client: OpenAlexClient, raw: Path,
                     k = parse_openalex_id(w.get("id"), "W")
                     if k:
                         candidates.setdefault(k, w)  # dedup topic-chunk union by ID
-        ranked = sorted(candidates.values(), key=_sort_key)[:quota]
-        log.info("Window %s: %d candidates -> %d selected (quota %d)",
-                 year or "all", len(candidates), len(ranked), quota)
-        selected.extend(ranked)
+        pools.append((year, quota, candidates))
 
-    # Final dedup across windows (a work can only have one publication date, but be safe)
-    seen, out = set(), []
+    selected, decisions = select_unique(pools, corpus.get("known_duplicates") or [],
+                                        corpus.get("exclude_work_ids") or [])
+    for year, quota, candidates in pools:
+        n = sum(1 for w in selected if w["_window"] == year)
+        log.info("Window %s: %d candidates -> %d selected (quota %d)", year or "all", len(candidates), n, quota)
+    if decisions:
+        log.info("Deduplication: %d duplicate works skipped, %d excluded by config",
+                 sum(d["reason"] != "excluded_by_config" for d in decisions),
+                 sum(d["reason"] == "excluded_by_config" for d in decisions))
+    state["dedup_decisions"] = decisions
     for w in selected:
-        k = parse_openalex_id(w["id"])
-        if k not in seen:
-            seen.add(k)
-            out.append(w)
-    return out
+        w.pop("_window", None)
+    return selected
+
+
+MIN_TITLE_KEY = 25  # very short generic titles ("Introduction") are never treated as duplicates
+
+
+def select_unique(pools: list[tuple], known_duplicates: list, exclude_ids: list) -> tuple[list[dict], list[dict]]:
+    """Fill each window's quota with distinct works.
+
+    Candidates from all windows are visited from most to least cited. A work is skipped if a work
+    already accepted shares its normalized title or is listed with it in `known_duplicates`
+    (the arXiv preprint and the journal version of one paper are separate OpenAlex records, and
+    can even fall in different years). The most-cited copy is kept, so citation edges attach to it,
+    and the next-ranked candidate takes the freed slot. Returns (selected works, decisions log).
+    """
+    alias: dict[str, str] = {}
+    for group in known_duplicates:
+        ids = sorted({k for k in (parse_openalex_id(x, "W") for x in group) if k}, key=lambda k: int(k[1:]))
+        for k in ids:
+            alias[k] = "known:" + ids[0]
+    excluded = {k for k in (parse_openalex_id(x, "W") for x in exclude_ids) if k}
+
+    def group_of(key: str, w: dict) -> tuple[str, str]:
+        if key in alias:
+            return alias[key], "known_duplicate"
+        t = normalize_title(w.get("title") or w.get("display_name"))
+        return ("title:" + t, "same_title") if len(t) >= MIN_TITLE_KEY else ("id:" + key, "")
+
+    quota = {year: q for year, q, _ in pools}
+    filled = {year: 0 for year, _, _ in pools}
+    everyone = [(year, w) for year, _, cands in pools for w in cands.values()]
+    everyone.sort(key=lambda yw: _sort_key(yw[1]))
+    taken: dict[str, str] = {}
+    selected, decisions = [], []
+    for year, w in everyone:
+        key = parse_openalex_id(w.get("id"), "W")
+        if not key:
+            continue
+        if key in excluded:
+            decisions.append({"dropped": key, "kept": None, "reason": "excluded_by_config"})
+            continue
+        group, reason = group_of(key, w)
+        if group in taken:
+            decisions.append({"dropped": key, "kept": taken[group], "reason": reason,
+                              "title": w.get("title"), "year": w.get("publication_year"),
+                              "cited_by_count": w.get("cited_by_count")})
+            continue
+        if filled[year] >= quota[year]:
+            continue
+        taken[group] = key
+        filled[year] += 1
+        selected.append(dict(w, _window=year))
+    selected.sort(key=lambda w: (str(w["_window"]), _sort_key(w)))
+    return selected, decisions
 
 
 def _refetch_tracked(cfg: dict, client: OpenAlexClient, source_run: str,

@@ -16,6 +16,11 @@ corpus:
   # Extra works fetched per year beyond the quota so ties at the cut are resolved locally.
   fetch_buffer_per_year: 50
   work_types: ["article", "preprint", "review"]   # empty list = all types
+  # Same paper stored as two OpenAlex works with different titles (found by the quality report's
+  # embedding check). Works sharing a normalized title are deduplicated automatically.
+  known_duplicates:
+    - ["W4221149706", "W4312220150"]   # GatorTron: arXiv preprint / npj Digital Medicine version
+  exclude_work_ids: []
 
 openalex:
   base_url: "https://api.openalex.org"

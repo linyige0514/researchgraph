@@ -176,3 +176,66 @@ class PipelineTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RefreshTest(unittest.TestCase):
+    """P4: the weekly refresh re-fetches exactly the tracked IDs and re-embeds nothing that did not change."""
+
+    def test_refresh_refetches_tracked_ids_and_reuses_embeddings(self):
+        tmp = Path(tempfile.mkdtemp())
+        cfg = make_cfg(tmp)
+        client = OpenAlexClient(cfg, session=FakeSession())
+        extract.run_extract(cfg, "run_a", client=client)
+        transform.run_transform(cfg, "run_a")
+        validate.run_validate(cfg, "run_a")
+        embed.run_embed(cfg, "run_a", embedder=CountingEmbedder())
+
+        m = extract.run_extract(cfg, "run_b", client=OpenAlexClient(cfg, session=FakeSession()),
+                                from_manifest_run="run_a")
+        self.assertEqual(m["mode"], "refresh_tracked")
+        self.assertEqual(m["core_ids"], ["W100", "W200", "W400"])  # untracked W300 is not pulled in
+        self.assertEqual(m["missing_on_refresh"], [])
+        transform.run_transform(cfg, "run_b")
+        self.assertTrue(validate.run_validate(cfg, "run_b")["passed"])
+        e = CountingEmbedder()
+        r = embed.run_embed(cfg, "run_b", embedder=e)
+        self.assertEqual((r["generated"], r["reused"], e.n), (0, 3, 0))
+
+
+class DeduplicationTest(unittest.TestCase):
+    """P4: the same paper loaded twice (preprint + journal version) is selected only once."""
+
+    @staticmethod
+    def w(key, title, year, cited):
+        return {"id": f"https://openalex.org/{key}", "title": title, "publication_year": year,
+                "cited_by_count": cited}
+
+    def pools(self):
+        y21 = {k: self.w(k, t, 2021, c) for k, t, c in [
+            ("W1", "Learning Transferable Visual Models From Natural Language", 900),
+            ("W2", "Graph Attention Networks for Molecular Property Prediction", 50),
+            ("W3", "Introduction", 40), ("W4", "A Survey of Adversarial Robustness Methods", 30)]}
+        y22 = {k: self.w(k, t, 2022, c) for k, t, c in [
+            ("W5", "Learning transferable visual models from natural language.", 400),   # journal copy of W1
+            ("W6", "Introduction", 300), ("W7", "Clinical Language Model for Health Records", 200),
+            ("W8", "Scaling Laws for Neural Language Models in Practice", 100)]}
+        return [(2021, 2, y21), (2022, 2, y22)]
+
+    def test_same_title_across_years_keeps_most_cited_and_refills(self):
+        sel, dec = extract.select_unique(self.pools(), [], [])
+        keys = [w["id"].rsplit("/", 1)[1] for w in sel]
+        self.assertEqual(keys, ["W1", "W2", "W6", "W7"])  # W5 dropped, W7 takes its slot
+        self.assertEqual([(d["dropped"], d["kept"], d["reason"]) for d in dec], [("W5", "W1", "same_title")])
+
+    def test_short_generic_titles_are_not_merged(self):
+        sel, _ = extract.select_unique([(2021, 3, self.pools()[0][2]), (2022, 3, self.pools()[1][2])], [], [])
+        keys = {w["id"].rsplit("/", 1)[1] for w in sel}
+        self.assertTrue({"W3", "W6"} <= keys)  # both "Introduction" papers stay
+
+    def test_known_duplicates_and_exclusions_from_config(self):
+        sel, dec = extract.select_unique(self.pools(), [["W7", "W2"]], ["W6"])
+        keys = [w["id"].rsplit("/", 1)[1] for w in sel]
+        # W7 (200 citations) is kept over its listed duplicate W2 (50); W6 excluded; W3 fills 2021
+        self.assertEqual(keys, ["W1", "W3", "W7", "W8"])
+        reasons = {d["dropped"]: d["reason"] for d in dec}
+        self.assertEqual(reasons, {"W5": "same_title", "W6": "excluded_by_config", "W2": "known_duplicate"})

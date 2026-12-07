@@ -14,3 +14,9 @@ T12026 Explainable Artificial Intelligence (XAI), T11273 Advanced Graph Neural N
 Embeddings: sentence-transformers/all-MiniLM-L6-v2 (384-dim, normalized).
 Screenshots of the collections, a paper document and the graph view are in
 `test-run-100-papers/screenshots/`; they look the same for the final run.
+
+## P4: refresh, data-quality report and deduplication
+`p4-quality-refresh-dedup/`: weekly refresh of the 3,000 tracked papers (run_20261207T021824Z: 0 missing,
+0 stale edges, 3,000 embeddings reused), the data-quality report before and after deduplication, and the
+deduplicated selection (run_20261207T023705Z: 8 duplicate works replaced, 600 per year kept).
+The deduplicated run is the current dataset.
