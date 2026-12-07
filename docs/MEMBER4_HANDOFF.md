@@ -297,3 +297,6 @@ streamlit run app/streamlit_app.py
 
 Home must not show the MOCK DATA banner. Paper search (keyword), trends, authors, institutions, and both networks read ArangoDB. Semantic mode uses local MiniLM and returns ranked papers with DOI and OpenAlex links without `OPENAI_API_KEY`. Chat still needs `OPENAI_API_KEY` in `.env` and a restart.
 
+## Integration validation after upstream sync
+
+Upstream `af55cdc` (including `bfb4739`) was merged without conflicts. Full unittest discovery passed all 97 tests locally. A separate temporary ArangoDB passed fixture loading/verification and the graph demo. Real MiniLM inference produced normalized 384-dimensional vectors; a live cosine query ranked an exact matching synthetic paper first with score greater than 0.99, and the application returned live results without OpenAI. This does not validate the shared 3,000-paper deployment or a paid OpenAI chat call. Teammate ETL, query, graph and shared modules were unchanged.
