@@ -46,3 +46,8 @@ arango:
 
 paths:
   data_dir: "data"
+
+app:
+  # Member 4 UI. auto: ArangoDB when it is reachable, otherwise the labeled sample.
+  # Override with RESEARCHGRAPH_DATA_SOURCE=auto|live|mock (env wins).
+  data_source: auto
